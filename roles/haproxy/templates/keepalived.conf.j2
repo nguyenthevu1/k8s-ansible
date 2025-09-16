@@ -1,0 +1,41 @@
+global_defs {
+    router_id {{ inventory_hostname }}
+    script_user root
+    enable_script_security
+}
+
+vrrp_script chk_haproxy {
+    script "{{vrrp_script_chk_haproxy.keepalived_script_path}}"
+    interval {{vrrp_script_chk_haproxy.interval}}
+    weight {{vrrp_script_chk_haproxy.weight}}
+    fall {{vrrp_script_chk_haproxy.fall}}
+    rise {{vrrp_script_chk_haproxy.rise}}
+}
+
+vrrp_instance {{ vrrp_instance_name }} {
+    interface {{ vrrp_ip_interface }}
+    state {{ vrrp_state | default('BACKUP') }}
+    priority {{ vrrp_priority }}
+    virtual_router_id {{ virtual_router_id }}
+
+    authentication {
+        auth_type {{ vrrp_auth_type }}
+        auth_pass {{ auth_password }}
+    }
+
+    unicast_peer {
+    {% for peer in vrrp_unicast_peers %}
+        {% if peer != ansible_default_ipv4.address %}    
+        {{ peer }}
+        {% endif %}
+    {% endfor %}
+    }
+
+    virtual_ipaddress {
+    {{virtual_ipaddress}}
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}

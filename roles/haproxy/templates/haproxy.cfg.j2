@@ -1,0 +1,57 @@
+global
+    log stdout format raw local0
+    maxconn {{haproxy_global.maxconn}}
+    master-worker
+#---------------------------------------------------------------------
+# common defaults that all the 'listen' and 'backend' sections will
+# use if not designated in their block
+#---------------------------------------------------------------------
+defaults
+    mode                    http
+    log                     global
+    option                  httplog
+    option                  dontlognull
+    option http-server-close
+    option forwardfor       except 127.0.0.0/8
+    option                  redispatch
+    retries                 1
+    timeout http-request    10s
+    timeout queue           20s
+    timeout connect         5s
+    timeout client          20s
+    timeout server          20s
+    timeout http-keep-alive 10s
+    timeout check           10s
+
+#---------------------------------------------------------------------
+# apiserver frontend which proxys to the control plane nodes
+#---------------------------------------------------------------------
+frontend apiserver
+    bind *:80
+    bind *:8443
+    mode tcp
+    option tcplog
+    acl is_http dst_port 80
+    acl is_kube dst_port 8443
+    use_backend backend_ingress if is_http
+    use_backend kube_apiserver if is_kube
+
+#---------------------------------------------------------------------
+# round robin balancing for apiserver
+#---------------------------------------------------------------------
+backend kube_apiserver
+#option httpchk GET /healthz
+#http-check expect status 200
+    mode tcp
+    option ssl-hello-chk
+    balance roundrobin
+    {% for host in groups['haproxy'] %}
+    server {{ host }} {{ hostvars[host]['ansible_default_ipv4']['address'] }}:6443 check
+    {% endfor %}
+
+backend backend_ingress
+    mode http
+    balance roundrobin
+    {% for host in groups['haproxy'] %}
+    server {{ host }} {{ hostvars[host]['ansible_default_ipv4']['address'] }}:30080 check
+    {% endfor %}

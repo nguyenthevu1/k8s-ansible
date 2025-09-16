@@ -1,0 +1,40 @@
+- name: Set vrrp_unicast_peers to private IPs of other master nodes
+  set_fact:
+    vrrp_unicast_peers: >-
+      {{ groups['kube_control_plane']
+         | map('extract', hostvars, ['ansible_default_ipv4', 'address'])
+         | difference([ansible_default_ipv4.address]) }}
+
+- name: Check if Keepalived is installed
+  command: keepalived -v
+  register: keepalived_version
+  ignore_errors: true
+
+- name: Set Keepalived installation status
+  set_fact:
+    keepalived_installed: "{{ keepalived_version.rc == 0 }}"
+  when: keepalived_version.stdout is defined
+
+- name: install keepalived
+  apt:
+    name: [keepalived]
+    state: present
+  when: keepalived_installed == false
+
+- name: Copy script kiểm tra dịch vụ
+  copy:
+    src: script.sh
+    dest: "{{ vrrp_script_chk_haproxy.keepalived_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify:
+    - keepalived restart
+
+- name: copy keepalived
+  template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: 0644
+  notify:
+    - keepalived restart
